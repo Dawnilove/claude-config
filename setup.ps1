@@ -217,6 +217,15 @@ if ((ConvertTo-Json $s -Depth 30) -notmatch 'reminder\.txt') {
     $list = @($s.hooks.UserPromptSubmit | Where-Object { $_ }) + $entry
     $s.hooks | Add-Member -NotePropertyName UserPromptSubmit -NotePropertyValue $list -Force
 }
+# Stop hook: sends Claude back to restate a reply whose prose was mostly English (2026-11-23 decision).
+if ((ConvertTo-Json $s -Depth 30) -notmatch 'korean-reply-guard') {
+    $changed = $true
+    $cmd = 'node "' + ($Target -replace '\\', '/') + '/hooks/korean-reply-guard.mjs"'
+    $entry = @{ hooks = @(@{ type = 'command'; command = $cmd; timeout = 10 }) }
+    if (-not $s.hooks) { $s | Add-Member -NotePropertyName hooks -NotePropertyValue (New-Object psobject) }
+    $list = @($s.hooks.Stop | Where-Object { $_ }) + $entry
+    $s.hooks | Add-Member -NotePropertyName Stop -NotePropertyValue $list -Force
+}
 if ($changed) { Write-Json $sp $s }
 Write-Host "Copied: CLAUDE.shared.md, docs, agents, skills, hooks -> $Target"
 
