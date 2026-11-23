@@ -1,6 +1,6 @@
 // Stop hook: if this turn's chat prose was mostly English, send Claude back to restate it in Korean.
 // Code, commands, paths, links and quoted public text (issue/PR bodies) are allowed to stay English.
-import { readFileSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const HANGUL = /[가-힣]/g
@@ -9,6 +9,9 @@ const LATIN_WORD = /\b[A-Za-z]{2,}\b/g
 const MIN_ENGLISH_WORDS = 4
 // Below this share of Hangul among letters, a block reads as English.
 const MAX_HANGUL_SHARE = 0.2
+// shortcut: only the transcript's tail is read, so a turn longer than this (huge tool output) is checked
+// from its middle; raise it if real turns outgrow it. Whole-file reads took seconds on 180 MB transcripts.
+const TAIL_BYTES = 4 * 1024 * 1024
 
 /** Remove the parts of a message that may legitimately be English. */
 export function stripAllowedEnglish(text) {
@@ -18,7 +21,7 @@ export function stripAllowedEnglish(text) {
     .replace(/^\s*>.*$/gm, ' ') // quoted public text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, ' ') // markdown links and images: titles are often English PR names
     .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/\S*[\\/]\S*/g, ' ') // paths
+    .replace(/\S*[\\/]\S*/g, (token) => (/[가-힣]/.test(token) ? token : ' ')) // paths, not "확인/검토"
     .replace(/\S+\.[A-Za-z0-9]{1,5}\b/g, ' ') // file names
     .replace(/#\d+/g, ' ')
 }
@@ -84,6 +87,20 @@ export function decide(hookInput, transcriptLines) {
   }
 }
 
+/** The last `bytes` of a file as lines; a cut first line fails JSON.parse and is skipped. */
+function readTailLines(path, bytes) {
+  const fd = openSync(path, 'r')
+  try {
+    const size = fstatSync(fd).size
+    const length = Math.min(size, bytes)
+    const buffer = Buffer.alloc(length)
+    readSync(fd, buffer, 0, length, size - length)
+    return buffer.toString('utf8').split('\n')
+  } finally {
+    closeSync(fd)
+  }
+}
+
 function main() {
   const hookInput = JSON.parse(readFileSync(0, 'utf8') || '{}')
   if (!hookInput.transcript_path) {
@@ -91,7 +108,7 @@ function main() {
   }
   let lines
   try {
-    lines = readFileSync(hookInput.transcript_path, 'utf8').split('\n')
+    lines = readTailLines(hookInput.transcript_path, TAIL_BYTES)
   } catch {
     // An unreadable transcript must never block a reply.
     return

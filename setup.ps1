@@ -218,7 +218,10 @@ if ((ConvertTo-Json $s -Depth 30) -notmatch 'reminder\.txt') {
     $s.hooks | Add-Member -NotePropertyName UserPromptSubmit -NotePropertyValue $list -Force
 }
 # Stop hook: sends Claude back to restate a reply whose prose was mostly English (2026-11-23 decision).
-if ((ConvertTo-Json $s -Depth 30) -notmatch 'korean-reply-guard') {
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    # Without Node the hook command would fail after every reply.
+    Write-Warning 'Node.js not found: skipped the korean-reply-guard Stop hook. Install Node and run setup again.'
+} elseif ((ConvertTo-Json $s -Depth 30) -notmatch 'korean-reply-guard') {
     $changed = $true
     $cmd = 'node "' + ($Target -replace '\\', '/') + '/hooks/korean-reply-guard.mjs"'
     $entry = @{ hooks = @(@{ type = 'command'; command = $cmd; timeout = 10 }) }

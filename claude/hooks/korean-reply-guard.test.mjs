@@ -35,6 +35,11 @@ test('allows a table of English names with Korean cells', () => {
   assert.equal(isMostlyEnglish(text), false)
 })
 
+test('keeps Korean words joined by a slash in the Hangul count', () => {
+  // Dropping "확인/검토/수정/정리" as a path would leave 2 Hangul against 31 Latin letters and flag it.
+  assert.equal(isMostlyEnglish('확인/검토/수정/정리 review the remaining comments today 완료'), false)
+})
+
 test('ignores one or two English words', () => {
   assert.equal(isMostlyEnglish('Done.'), false)
   assert.equal(isMostlyEnglish('OK, merged'), false)
